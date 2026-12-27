@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1a2e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Abiding Verse">
+  <meta name="description" content="Bible reading and listening with multilingual support and Abiding Radio.">
+  <title>Abiding Verse</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f0f1a; --surface: #1a1a2e; --primary: #e8d5b7;
+      --accent: #c9a227; --text: #f0e6d3; --muted: #a89880; --border: #2a2a44;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: Georgia, "Times New Roman", serif; }
+    body { display: flex; flex-direction: column; min-height: 100dvh; overflow: hidden; }
+    button, select, input { font: inherit; }
+    button, select { background: #2a2a44; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .6rem 1rem; cursor: pointer; }
+    button:active { transform: scale(.97); }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.primary { background: var(--accent); color: #1a1a2e; font-weight: 700; }
+    .header { padding: 1rem 1.2rem .5rem; text-align: center; background: linear-gradient(180deg, var(--surface), transparent); }
+    .ref { color: var(--accent); font-size: 1.4rem; letter-spacing: .05em; }
+    .progress { color: var(--muted); font-size: .85rem; margin-top: .25rem; }
+    main { flex: 1; overflow-y: auto; padding: 1.5rem 1.5rem 2rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .verse-primary { max-width: 40rem; margin-bottom: 1.5rem; color: var(--primary); font-size: clamp(1.4rem, 5vw, 2.1rem); line-height: 1.6; }
+    .secondaries { width: 100%; max-width: 40rem; display: flex; flex-direction: column; gap: 1rem; }
+    .secondary { border-top: 1px solid var(--border); padding-top: .75rem; color: var(--muted); font-size: 1rem; line-height: 1.5; text-align: left; }
+    .secondary .lang { margin-bottom: .25rem; color: var(--accent); font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; }
+    .controls { display: flex; flex-direction: column; align-items: center; gap: .6rem; border-top: 1px solid var(--border); background: var(--surface); padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); }
+    .control-row { display: flex; align-items: center; justify-content: center; gap: .75rem; width: 100%; }
+    .buttons-row { gap: .5rem; flex-wrap: wrap; }
+    .volume-group { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 140px; }
+    .volume-group label, .status { color: var(--muted); font-size: .8rem; }
+    .volume-group input { width: 120px; accent-color: var(--accent); }
+    button.icon { min-width: 3rem; padding: .6rem; }
+    .status { text-align: center; padding: .35rem .5rem; }
+    .modal { display: none; position: fixed; z-index: 5; inset: 0; align-items: center; justify-content: center; padding: 1rem; background: #000b; }
+    .modal.open { display: flex; }
+    .modal-content { width: 100%; max-width: 28rem; max-height: 80dvh; overflow-y: auto; border-radius: 16px; padding: 1.5rem; background: var(--surface); }
+    .modal h2 { margin: 0 0 1rem; color: var(--accent); font-size: 1.3rem; }
+    .flag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: .75rem; margin: 1rem 0; }
+    .flag { border: 2px solid transparent; border-radius: 8px; padding: .5rem; text-align: center; font-size: 2rem; cursor: pointer; }
+    .flag.selected { border-color: var(--accent); background: #2a2a44; }
+    .search { width: 100%; margin-bottom: 1rem; border: 1px solid var(--border); border-radius: 8px; padding: .6rem; background: var(--bg); color: var(--text); font-size: 1rem; }
+    .nav-selects { display: flex; flex-direction: column; gap: .75rem; }
+    .nav-selects select { width: 100%; font-size: 1rem; }
+    .modal-action { width: 100%; margin-top: 1rem; }
+    .modal-action + .modal-action { margin-top: .5rem; }
+    @media (max-height: 650px) { .controls { gap: .25rem; padding-top: .4rem; padding-bottom: calc(.4rem + env(safe-area-inset-bottom)); } main { padding-top: .7rem; } }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="ref" id="ref">Genesis 1:1</div>
+    <div class="progress" id="progress">Loading…</div>
+  </header>
+  <main>
+    <div class="verse-primary" id="primary">In the beginning God created the heaven and the earth.</div>
+    <div class="secondaries" id="secondaries"></div>
+  </main>
+  <footer class="controls">
+    <div class="control-row">
+      <button class="icon primary" id="speechBtn" title="Pause or resume reading" aria-label="Pause reading">⏸</button>
+      <div class="volume-group"><label for="speechVol">📖 Bible</label><input type="range" id="speechVol" min="0" max="1" step=".05" value="1"></div>
+    </div>
+    <div class="control-row">
+      <button class="icon" id="musicBtn" title="Pause or resume music" aria-label="Pause music">⏸</button>
+      <div class="volume-group"><label for="musicVol">🎵 Music</label><input type="range" id="musicVol" min="0" max="1" step=".05" value=".4"></div>
+    </div>
+    <div class="control-row buttons-row">
+      <button id="langBtn">Languages</button><button id="navBtn">Navigate</button>
+      <button id="restartBtn" title="Restart from beginning">↻</button>
+      <button id="installBtn" hidden>Install app</button>
+    </div>
+  </footer>
+  <div class="status" id="status" role="status" aria-live="polite">Ready</div>
+
+  <div class="modal" id="langModal" role="dialog" aria-modal="true" aria-labelledby="langTitle">
+    <section class="modal-content">
+      <h2 id="langTitle">Secondary Languages</h2>
+      <input class="search" id="langSearch" placeholder="Search language…" autocomplete="off" aria-label="Search languages">
+      <div class="flag-grid" id="flagGrid"></div>
+      <button class="modal-action" id="langDone">Done</button>
+    </section>
+  </div>
+  <div class="modal" id="navModal" role="dialog" aria-modal="true" aria-labelledby="navTitle">
+    <section class="modal-content">
+      <h2 id="navTitle">Go to Verse</h2>
+      <div class="nav-selects">
+        <select id="bookSelect" aria-label="Book"></select>
+        <select id="chapterSelect" aria-label="Chapter"></select>
+        <select id="verseSelect" aria-label="Verse"></select>
+      </div>
+      <button class="modal-action primary" id="navGo">Go</button>
+      <button class="modal-action" id="navClose">Cancel</button>
+    </section>
+  </div>
+  <audio id="music" src="https://streams.abidingradio.com/instrumental" loop preload="none"></audio>
+
+  <script>
+    "use strict";
+    const API = "https://api.midvash.com/v1";
+    const books = [
+      ["genesis","Genesis",50],["exodus","Exodus",40],["leviticus","Leviticus",27],["numbers","Numbers",36],["deuteronomy","Deuteronomy",34],["joshua","Joshua",24],["judges","Judges",21],["ruth","Ruth",4],["1-samuel","1 Samuel",31],["2-samuel","2 Samuel",24],["1-kings","1 Kings",22],["2-kings","2 Kings",25],["1-chronicles","1 Chronicles",29],["2-chronicles","2 Chronicles",36],["ezra","Ezra",10],["nehemiah","Nehemiah",13],["esther","Esther",10],["job","Job",42],["psalms","Psalms",150],["proverbs","Proverbs",31],["ecclesiastes","Ecclesiastes",12],["song-of-solomon","Song of Solomon",8],["isaiah","Isaiah",66],["jeremiah","Jeremiah",52],["lamentations","Lamentations",5],["ezekiel","Ezekiel",48],["daniel","Daniel",12],["hosea","Hosea",14],["joel","Joel",3],["amos","Amos",9],["obadiah","Obadiah",1],["jonah","Jonah",4],["micah","Micah",7],["nahum","Nahum",3],["habakkuk","Habakkuk",3],["zephaniah","Zephaniah",3],["haggai","Haggai",2],["zechariah","Zechariah",14],["malachi","Malachi",4],["matthew","Matthew",28],["mark","Mark",16],["luke","Luke",24],["john","John",21],["acts","Acts",28],["romans","Romans",16],["1-corinthians","1 Corinthians",16],["2-corinthians","2 Corinthians",13],["galatians","Galatians",6],["ephesians","Ephesians",6],["philippians","Philippians",4],["colossians","Colossians",4],["1-thessalonians","1 Thessalonians",5],["2-thessalonians","2 Thessalonians",3],["1-timothy","1 Timothy",6],["2-timothy","2 Timothy",4],["titus","Titus",3],["philemon","Philemon",1],["hebrews","Hebrews",13],["james","James",5],["1-peter","1 Peter",5],["2-peter","2 Peter",3],["1-john","1 John",5],["2-john","2 John",1],["3-john","3 John",1],["jude","Jude",1],["revelation","Revelation",22]
+    ].map(([slug,name,chapters]) => ({slug,name,chapters}));
+    const languages = [
+      {code:"es",name:"Spanish",flag:"🇪🇸",version:"rvr1909",voice:"es-ES"},
+      {code:"fr",name:"French",flag:"🇫🇷",version:"lsg",voice:"fr-FR"},
+      {code:"de",name:"German",flag:"🇩🇪",version:"luth1912",voice:"de-DE"},
+      {code:"he",name:"Hebrew",flag:"🇮🇱",version:"wlc",voice:"he-IL"},
+      {code:"ru",name:"Russian",flag:"🇷🇺",version:"synodal",voice:"ru-RU"},
+      {code:"pl",name:"Polish",flag:"🇵🇱",version:"bg",voice:"pl-PL"},
+      {code:"ja",name:"Japanese",flag:"🇯🇵",version:"kgy",voice:"ja-JP"}
+    ];
+    const $ = id => document.getElementById(id);
+    const els = {
+      ref:$("ref"), progress:$("progress"), primary:$("primary"), secondaries:$("secondaries"),
+      speechBtn:$("speechBtn"), musicBtn:$("musicBtn"), status:$("status"), music:$("music"),
+      langModal:$("langModal"), flagGrid:$("flagGrid"), langSearch:$("langSearch"), navModal:$("navModal"),
+      bookSelect:$("bookSelect"), chapterSelect:$("chapterSelect"), verseSelect:$("verseSelect")
+    };
+    const state = {
+      bookIndex:0, chapter:1, verse:1, secondaries:[], speechPaused:false, isSpeaking:false,
+      verseCache:{}, speechVolume:1, musicVolume:.4
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem("abidingVerse") || "{}");
+      if (Number.isInteger(saved.bookIndex) && saved.bookIndex >= 0 && saved.bookIndex < books.length) state.bookIndex = saved.bookIndex;
+      if (Number.isInteger(saved.chapter) && saved.chapter > 0) state.chapter = saved.chapter;
+      if (Number.isInteger(saved.verse) && saved.verse > 0) state.verse = saved.verse;
+      if (Array.isArray(saved.secondaries)) state.secondaries = saved.secondaries.filter(code => languages.some(lang => lang.code === code));
+      if (Number.isFinite(saved.speechVolume)) state.speechVolume = Math.min(1, Math.max(0, saved.speechVolume));
+      if (Number.isFinite(saved.musicVolume)) state.musicVolume = Math.min(1, Math.max(0, saved.musicVolume));
+    } catch (error) { console.warn("Saved settings could not be read.", error); }
+    function saveState() {
+      try { localStorage.setItem("abidingVerse", JSON.stringify({bookIndex:state.bookIndex,chapter:state.chapter,verse:state.verse,secondaries:state.secondaries,speechVolume:state.speechVolume,musicVolume:state.musicVolume})); }
+      catch (error) { console.warn("Settings could not be saved.", error); }
+    }
+    function currentBook() { return books[state.bookIndex]; }
+    async function fetchVerse(version, bookSlug, chapter, verse) {
+      const key = `${version}:${bookSlug}:${chapter}:${verse}`;
+      if (Object.hasOwn(state.verseCache,key)) return state.verseCache[key];
+      try {
+        const response = await fetch(`${API}/${version}/${bookSlug}/${chapter}/${verse}`);
+        if (!response.ok) throw new Error(`Verse request failed (${response.status}).`);
+        const data = await response.json();
+        const text = data.data?.text || data.data?.verses?.[0] || "";
+        state.verseCache[key] = text || "(verse unavailable in this version)";
+      } catch (error) {
+        console.error("Could not load verse.", error);
+        state.verseCache[key] = "(verse unavailable — connect to the internet to load scripture)";
+      }
+      return state.verseCache[key];
+    }
+    async function getVerseCount(bookSlug, chapter) {
+      const key = `count:${bookSlug}:${chapter}`;
+      if (state.verseCache[key]) return state.verseCache[key];
+      try {
+        const response = await fetch(`${API}/kjv/${bookSlug}/${chapter}`);
+        if (!response.ok) throw new Error(`Chapter request failed (${response.status}).`);
+        const data = await response.json();
+        const count = data.data?.verses?.length || 1;
+        state.verseCache[key] = count;
+        return count;
+      } catch (error) {
+        console.error("Could not load chapter.", error);
+        return 1;
+      }
+    }
+    async function render() {
+      const book = currentBook();
+      els.ref.textContent = `${book.name} ${state.chapter}:${state.verse}`;
+      els.progress.textContent = `Progress: Book ${state.bookIndex + 1} of 66 · ~${Math.round(state.bookIndex / books.length * 100)}% through the Bible`;
+      els.primary.textContent = "Loading…";
+      const primary = await fetchVerse("kjv",book.slug,state.chapter,state.verse);
+      els.primary.textContent = primary;
+      els.secondaries.replaceChildren();
+      for (const code of state.secondaries) {
+        const lang = languages.find(item => item.code === code);
+        if (!lang) continue;
+        const text = await fetchVerse(lang.version,book.slug,state.chapter,state.verse);
+        const section = document.createElement("div");
+        section.className = "secondary";
+        const label = document.createElement("div");
+        label.className = "lang";
+        label.textContent = `${lang.flag} ${lang.name}`;
+        section.append(label,document.createTextNode(text));
+        els.secondaries.append(section);
+      }
+      saveState();
+    }
+    let availableVoices = [];
+    function loadVoices() { availableVoices = window.speechSynthesis?.getVoices() || []; }
+    if (window.speechSynthesis) { loadVoices(); speechSynthesis.addEventListener("voiceschanged",loadVoices); }
+    function speak(text,lang) {
+      return new Promise(resolve => {
+        if (!window.speechSynthesis || state.speechPaused || !text || text.startsWith("(")) return resolve(false);
+        speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang || "en-US";
+        utterance.rate = .85;
+        utterance.volume = state.speechVolume;
+        const voice = availableVoices.find(item => item.lang === lang || item.lang.startsWith((lang || "en").split("-")[0]));
+        if (voice) utterance.voice = voice;
+        let finished = false;
+        const done = ok => { if (!finished) { finished = true; resolve(ok); } };
+        utterance.onend = () => done(true);
+        utterance.onerror = event => { console.error("Speech error:",event.error); done(false); };
+        setTimeout(() => { try { speechSynthesis.speak(utterance); } catch (error) { console.error(error); done(false); } },100);
+      });
+    }
+    async function readCurrentVerse() {
+      if (state.speechPaused || state.isSpeaking) return;
+      if (!window.speechSynthesis) { els.status.textContent = "Speech is not supported by this browser."; return; }
+      state.isSpeaking = true;
+      els.status.textContent = "Reading…";
+      const book = currentBook();
+      const ok = await speak(await fetchVerse("kjv",book.slug,state.chapter,state.verse),"en-US");
+      if (!ok && !state.speechPaused) {
+        state.isSpeaking = false; state.speechPaused = true; els.speechBtn.textContent = "▶";
+        els.status.textContent = "Speech paused or unavailable. Tap ▶ to try again."; return;
+      }
+      for (const code of state.secondaries) {
+        if (state.speechPaused) break;
+        const lang = languages.find(item => item.code === code);
+        if (!lang) continue;
+        const text = await fetchVerse(lang.version,book.slug,state.chapter,state.verse);
+        if (!text.startsWith("(")) {
+          els.status.textContent = `Reading ${lang.name}…`;
+          await speak(text,lang.voice);
+        }
+      }
+      state.isSpeaking = false;
+      if (!state.speechPaused) await advance();
+      else els.status.textContent = "Paused";
+    }
+    async function advance() {
+      const book = currentBook();
+      state.verse++;
+      if (state.verse > await getVerseCount(book.slug,state.chapter)) {
+        state.verse = 1; state.chapter++;
+        if (state.chapter > book.chapters) { state.chapter = 1; state.bookIndex = (state.bookIndex + 1) % books.length; }
+      }
+      await render();
+      if (!state.speechPaused) setTimeout(readCurrentVerse,400);
+    }
+    els.speechBtn.onclick = () => {
+      window.speechSynthesis?.cancel();
+      state.speechPaused = !state.speechPaused;
+      els.speechBtn.textContent = state.speechPaused ? "▶" : "⏸";
+      els.speechBtn.setAttribute("aria-label",state.speechPaused ? "Resume reading" : "Pause reading");
+      state.isSpeaking = false;
+      els.status.textContent = state.speechPaused ? "Reading paused" : "Starting…";
+      if (!state.speechPaused) setTimeout(readCurrentVerse,200);
+    };
+    els.musicBtn.onclick = () => {
+      if (els.music.paused) els.music.play().catch(error => { console.error("Radio playback failed.",error); els.status.textContent = "Tap again to start radio playback."; });
+      else els.music.pause();
+    };
+    els.music.addEventListener("play",() => { els.musicBtn.textContent = "⏸"; els.musicBtn.setAttribute("aria-label","Pause music"); });
+    els.music.addEventListener("pause",() => { els.musicBtn.textContent = "▶"; els.musicBtn.setAttribute("aria-label","Resume music"); });
+    $("speechVol").value = state.speechVolume;
+    $("musicVol").value = state.musicVolume;
+    els.music.volume = state.musicVolume;
+    $("speechVol").oninput = event => { state.speechVolume = Number(event.target.value); saveState(); };
+    $("musicVol").oninput = event => { state.musicVolume = Number(event.target.value); els.music.volume = state.musicVolume; saveState(); };
+    $("langBtn").onclick = () => {
+      els.flagGrid.replaceChildren();
+      for (const lang of languages) {
+        const button = document.createElement("button");
+        button.className = "flag" + (state.secondaries.includes(lang.code) ? " selected" : "");
+        button.textContent = lang.flag;
+        button.title = lang.name;
+        button.setAttribute("aria-label",lang.name);
+        button.setAttribute("aria-pressed",String(state.secondaries.includes(lang.code)));
+        button.onclick = () => {
+          state.secondaries = state.secondaries.includes(lang.code) ? state.secondaries.filter(code => code !== lang.code) : [...state.secondaries,lang.code];
+          button.classList.toggle("selected",state.secondaries.includes(lang.code));
+          button.setAttribute("aria-pressed",String(state.secondaries.includes(lang.code)));
+          saveState(); render();
+        };
+        els.flagGrid.append(button);
+      }
+      els.langSearch.value = "";
+      els.langModal.classList.add("open");
+    };
+    $("langDone").onclick = () => els.langModal.classList.remove("open");
+    els.langSearch.oninput = event => {
+      const query = event.target.value.toLowerCase();
+      els.flagGrid.querySelectorAll(".flag").forEach(button => { button.hidden = !button.title.toLowerCase().includes(query); });
+    };
+    function setupNav() {
+      els.bookSelect.replaceChildren(...books.map((book,index) => new Option(book.name,index)));
+      els.bookSelect.value = state.bookIndex;
+      updateChapterOptions();
+    }
+    function updateChapterOptions() {
+      const book = books[Number(els.bookSelect.value)];
+      els.chapterSelect.replaceChildren(...Array.from({length:book.chapters},(_,index) => new Option(`Chapter ${index+1}`,index+1)));
+      els.chapterSelect.value = Math.min(state.chapter,book.chapters);
+      updateVerseOptions();
+    }
+    async function updateVerseOptions() {
+      const book = books[Number(els.bookSelect.value)];
+      const chapter = Number(els.chapterSelect.value);
+      const count = await getVerseCount(book.slug,chapter);
+      els.verseSelect.replaceChildren(...Array.from({length:count},(_,index) => new Option(`Verse ${index+1}`,index+1)));
+      els.verseSelect.value = String(Math.min(state.verse,count));
+    }
+    $("navBtn").onclick = () => { setupNav(); els.navModal.classList.add("open"); };
+    els.bookSelect.onchange = updateChapterOptions;
+    els.chapterSelect.onchange = updateVerseOptions;
+    $("navClose").onclick = () => els.navModal.classList.remove("open");
+    $("navGo").onclick = async () => {
+      state.bookIndex = Number(els.bookSelect.value);
+      state.chapter = Number(els.chapterSelect.value);
+      state.verse = Number(els.verseSelect.value);
+      els.navModal.classList.remove("open");
+      window.speechSynthesis?.cancel(); state.isSpeaking = false;
+      await render();
+      if (!state.speechPaused) readCurrentVerse();
+    };
+    $("restartBtn").onclick = async () => {
+      state.bookIndex = 0; state.chapter = 1; state.verse = 1;
+      window.speechSynthesis?.cancel(); state.isSpeaking = false;
+      await render();
+      if (!state.speechPaused) readCurrentVerse();
+    };
+    for (const modal of [els.langModal,els.navModal]) modal.addEventListener("click",event => { if (event.target === modal) modal.classList.remove("open"); });
+    let installPrompt;
+    const installButton = $("installBtn");
+    window.addEventListener("beforeinstallprompt",event => {
+      event.preventDefault(); installPrompt = event; installButton.hidden = false;
+    });
+    installButton.onclick = async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null; installButton.hidden = true;
+    };
+    window.addEventListener("appinstalled",() => { installButton.hidden = true; els.status.textContent = "Abiding Verse installed."; });
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load",() => navigator.serviceWorker.register("./service-worker.js").catch(error => {
+        console.error("Service worker registration failed.",error);
+        els.status.textContent = "Offline support could not be enabled.";
+      }));
+    }
+    render().then(() => {
+      els.music.play().catch(() => { els.status.textContent = "Tap the music button to start radio."; });
+      setTimeout(() => { if (!state.speechPaused) readCurrentVerse(); },1000);
+    });
+    if ("mediaSession" in navigator && "MediaMetadata" in window) {
+      navigator.mediaSession.metadata = new MediaMetadata({title:"Abiding Verse",artist:"Bible Reading",album:"King James Version"});
+      navigator.mediaSession.setActionHandler("play",() => { state.speechPaused = false; els.speechBtn.textContent = "⏸"; readCurrentVerse(); });
+      navigator.mediaSession.setActionHandler("pause",() => { state.speechPaused = true; els.speechBtn.textContent = "▶"; window.speechSynthesis?.cancel(); });
+    }
+  </script>
+</body>
+</html>
